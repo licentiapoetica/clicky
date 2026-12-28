@@ -2,7 +2,11 @@
 
 Plays mechanical keyboard sounds on every keypress, on Linux with PipeWire. Works on Wayland and X11.
 
-- 12 sounds made from real recordings: Cherry MX Blue, Brown, Red and Black, Topre, Everglide, and two damped ones
+- 26 sounds:
+  - Clicky: Cherry Blue, Box Navy, Blue Alps, buckling spring
+  - Tactile: Cherry Brown, Holy Panda, Topre
+  - Linear: Cherry Red and Black, NK Cream, Gateron Ink, Alpaca, Turquoise, Everglide
+  - Damped, typewriter, bubble, wood block, retro game, kalimba
 - Separate press and release clicks, with little added delay (128-sample audio buffer)
 - Adjustable small-room reverb
 - Tray icon with a settings window, plus a command line tool
@@ -42,8 +46,15 @@ Any program you run can start the helper too, and would see that same key timing
 ./add-pack.py path/to/pack sounds/NAME && make install-user
 ```
 
+`extra-packs.py` builds the sounds that don't come from Mechvibes.
+
 ## License
 
 The code is under the [MIT License](LICENSE).
 
-The sounds in `sounds/` are not: they come from [Mechvibes](https://mechvibes.com), Copyright (c) Hai Nguyen, and are used under [CC BY 4.0](sounds/LICENSE), with changes. If you share them, keep the credit. Details in [sounds/CREDITS](sounds/CREDITS).
+The sounds in `sounds/` have their own terms, listed in [sounds/CREDITS](sounds/CREDITS):
+
+- Cherry, Topre, Everglide and damped sounds: from [Mechvibes](https://mechvibes.com), Copyright (c) Hai Nguyen, [CC BY 4.0](sounds/LICENSE), modified. If you share them, keep the credit.
+- Other switches: from [kbsim](https://github.com/tplai/kbsim), Copyright (c) Thomas Lai, MIT, modified.
+- Typewriter: from [daktilo](https://github.com/orhun/daktilo), Copyright (c) Orhun Parmaksız, MIT, modified.
+- Bubble, wood, retro, kalimba: synthesized for this project, MIT.

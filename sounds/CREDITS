@@ -4,3 +4,12 @@ blue, blue-pbt, black, black-pbt, brown, brown-pbt, red: Cherry MX, ABS or PBT k
 topre: Topre Purple Hybrid - PBT keycaps; oreo: EG Oreo; purple: EG Crystal Purple
 Changes: cut into single clicks, trimmed, resampled to 48 kHz, levels evened out.
 damped, blue-damped: made from Cherry MX Black PBT and Blue ABS, with treble cut and ring shortened
+
+Switch sounds from kbsim (https://github.com/tplai/kbsim), Copyright (c) Thomas Lai, MIT (see LICENSE-MIT)
+alpaca, black-ink, red-ink, alps, box-navy, buckling, cream, holy-panda, turquoise
+Changes: trimmed, resampled, levels evened out, extra takes made with small pitch shifts.
+
+Typewriter from daktilo (https://github.com/orhun/daktilo), Copyright (c) 2023-2024 Orhun Parmaksız, MIT (see LICENSE-MIT)
+Changes: as above.
+
+bubble, wood, retro, kalimba: synthesized by extra-packs.py, same license as the code.

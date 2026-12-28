@@ -11,14 +11,21 @@ from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QGridLayout, QL
                              QPushButton, QSlider, QSystemTrayIcon, QWidget)
 
 CLICKY = os.environ.get('CLICKY') or os.path.join(os.path.dirname(os.path.realpath(__file__)), 'clicky')
-NAMES = {
-    'blue': 'Cherry Blue (clicky)', 'blue-pbt': 'Cherry Blue, PBT keycaps',
-    'brown': 'Cherry Brown (tactile)', 'brown-pbt': 'Cherry Brown, PBT keycaps',
-    'red': 'Cherry Red (linear)',
-    'black': 'Cherry Black (heavy linear)', 'black-pbt': 'Cherry Black, PBT keycaps',
-    'damped': 'Damped (soft thock)', 'blue-damped': 'Cherry Blue, damped',
-    'topre': 'Topre Purple Hybrid', 'oreo': 'Everglide Oreo', 'purple': 'Everglide Crystal Purple',
-}
+GROUPS = (
+    {'blue': 'Cherry Blue (clicky)', 'blue-pbt': 'Cherry Blue, PBT keycaps',
+     'box-navy': 'Kailh Box Navy (heavy clicky)', 'alps': 'Blue Alps (vintage clicky)',
+     'buckling': 'Buckling Spring (vintage)'},
+    {'brown': 'Cherry Brown (tactile)', 'brown-pbt': 'Cherry Brown, PBT keycaps',
+     'holy-panda': 'Holy Panda (tactile)', 'topre': 'Topre Purple Hybrid'},
+    {'red': 'Cherry Red (linear)', 'black': 'Cherry Black (heavy linear)',
+     'black-pbt': 'Cherry Black, PBT keycaps', 'cream': 'NovelKeys Cream',
+     'red-ink': 'Gateron Red Ink', 'black-ink': 'Gateron Black Ink', 'alpaca': 'Alpaca',
+     'turquoise': 'Turquoise Tealios', 'oreo': 'Everglide Oreo', 'purple': 'Everglide Crystal Purple'},
+    {'damped': 'Damped (soft thock)', 'blue-damped': 'Cherry Blue, damped'},
+    {'typewriter': 'Typewriter', 'bubble': 'Bubble', 'wood': 'Wood block', 'retro': 'Retro game',
+     'kalimba': 'Kalimba'},
+)
+NAMES = {k: v for g in GROUPS for k, v in g.items()}
 
 
 def label(sound):
@@ -35,6 +42,7 @@ class Clicky(QWidget):
 
         self.on = QCheckBox('Click when I type')
         self.sound = QComboBox()
+        self.sound.setMaxVisibleItems(35)
         self.vol, self.vol_text = self.slider('vol')
         self.reverb, self.reverb_text = self.slider('reverb')
         # every reverb change plays a preview click: apply on release, not while dragging
@@ -137,15 +145,21 @@ class Clicky(QWidget):
         sound, sounds = st.get('sound', ''), st.get('sounds', '').split()
         if sounds != self.sounds:
             self.sounds = sounds
-            sounds = sorted(sounds, key=lambda s: list(NAMES).index(s) if s in NAMES else 99)
             self.sound.clear()
             self.menu_sounds.clear()
-            for s in sounds:
-                self.sound.addItem(label(s), s)
-                a = QAction(label(s), self.group, checkable=True)
-                a.setData(s)
-                a.triggered.connect(lambda _, s=s: self.run('sound', s))
-                self.menu_sounds.addAction(a)
+            for a in self.group.actions():
+                self.group.removeAction(a)
+            for g in *GROUPS, [s for s in sounds if s not in NAMES]:
+                g = [s for s in g if s in sounds]
+                if g and self.sound.count():
+                    self.sound.insertSeparator(self.sound.count())
+                    self.menu_sounds.addSeparator()
+                for s in g:
+                    self.sound.addItem(label(s), s)
+                    a = QAction(label(s), self.group, checkable=True)
+                    a.setData(s)
+                    a.triggered.connect(lambda _, s=s: self.run('sound', s))
+                    self.menu_sounds.addAction(a)
         for a in self.group.actions():
             a.setChecked(a.data() == sound)
         if not self.sound.view().isVisible():

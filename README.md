@@ -42,6 +42,8 @@ Any program you run can start the helper too, and would see that same key timing
 ./add-pack.py path/to/pack sounds/NAME && make install-user
 ```
 
-## Credits
+## License
 
-Keyboard sounds from [Mechvibes](https://mechvibes.com), Copyright (c) Hai Nguyen, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), modified. Details in [sounds/CREDITS](sounds/CREDITS).
+The code is under the [MIT License](LICENSE).
+
+The sounds in `sounds/` are not: they come from [Mechvibes](https://mechvibes.com), Copyright (c) Hai Nguyen, and are used under [CC BY 4.0](sounds/LICENSE), with changes. If you share them, keep the credit. Details in [sounds/CREDITS](sounds/CREDITS).

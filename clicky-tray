@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Tray icon and settings window for clickysound. Everything goes through `clicky`."""
+import os
+import signal
+import sys
+
+from PyQt6.QtCore import QProcess, Qt, QTimer
+from PyQt6.QtGui import QAction, QActionGroup, QIcon
+from PyQt6.QtNetwork import QLocalServer, QLocalSocket
+from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QGridLayout, QLabel, QMenu,
+                             QPushButton, QSlider, QSystemTrayIcon, QWidget)
+
+CLICKY = os.environ.get('CLICKY') or os.path.join(os.path.dirname(os.path.realpath(__file__)), 'clicky')
+NAMES = {
+    'blue': 'Cherry Blue (clicky)', 'blue-pbt': 'Cherry Blue, PBT keycaps',
+    'brown': 'Cherry Brown (tactile)', 'brown-pbt': 'Cherry Brown, PBT keycaps',
+    'red': 'Cherry Red (linear)',
+    'black': 'Cherry Black (heavy linear)', 'black-pbt': 'Cherry Black, PBT keycaps',
+    'damped': 'Damped (soft thock)', 'blue-damped': 'Cherry Blue, damped',
+    'topre': 'Topre Purple Hybrid', 'oreo': 'Everglide Oreo', 'purple': 'Everglide Crystal Purple',
+}
+
+
+def label(sound):
+    return NAMES.get(sound, sound)
+
+
+class Clicky(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.todo = {}       # setting -> newest arguments, so dragging never piles up
+        self.busy = False
+        self.sounds = []
+        self.setWindowTitle('Clicky')
+
+        self.on = QCheckBox('Click when I type')
+        self.sound = QComboBox()
+        self.vol, self.vol_text = self.slider('vol')
+        self.reverb, self.reverb_text = self.slider('reverb')
+        # every reverb change plays a preview click: apply on release, not while dragging
+        self.reverb.setTracking(False)
+        self.reverb.sliderMoved.connect(lambda v: self.reverb_text.setText(f'{v}%'))
+        self.login = QCheckBox('Start when I log in')
+        self.test = QPushButton('Test click')
+        g = QGridLayout(self)
+        g.setContentsMargins(16, 16, 16, 16)
+        g.setVerticalSpacing(12)
+        g.addWidget(self.on, 0, 0, 1, 3)
+        for row, (text, w, value) in enumerate((('Sound', self.sound, None),
+                                                ('Volume', self.vol, self.vol_text),
+                                                ('Reverb', self.reverb, self.reverb_text)), 1):
+            name = QLabel(text)
+            name.setBuddy(w)
+            g.addWidget(name, row, 0)
+            g.addWidget(w, row, 1, 1, 1 if value else 2)
+            if value:
+                g.addWidget(value, row, 2)
+        g.addWidget(self.login, 4, 0, 1, 2)
+        g.addWidget(self.test, 4, 2)
+        g.setColumnMinimumWidth(1, 220)
+        g.setColumnStretch(1, 1)
+        g.setRowStretch(5, 1)
+
+        self.on.clicked.connect(lambda: self.run('toggle'))
+        self.login.clicked.connect(lambda v: self.run('login', 'on' if v else 'off'))
+        self.sound.activated.connect(lambda i: self.run('sound', self.sound.itemData(i)))
+        self.vol.sliderReleased.connect(lambda: self.run('test'))
+        self.test.clicked.connect(lambda: self.run('test'))
+
+        menu = self.menu = QMenu()
+        self.menu_on = menu.addAction('Click when I type')
+        self.menu_on.setCheckable(True)
+        self.menu_on.triggered.connect(lambda: self.run('toggle'))
+        self.menu_sounds = menu.addMenu('Sound')
+        self.group = QActionGroup(self)
+        menu.addAction('Settings…').triggered.connect(self.open)
+        menu.addSeparator()
+        menu.addAction('Quit tray icon').triggered.connect(QApplication.quit)
+
+        self.tray = QSystemTrayIcon(self)
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(self.clicked)
+        self.show_state({})
+        self.tray.show()
+
+        self.poll = QTimer(self)
+        self.poll.timeout.connect(self.refresh)
+        self.poll.start(3000)
+        self.refresh()
+
+    def slider(self, setting):
+        s, text = QSlider(Qt.Orientation.Horizontal), QLabel()
+        s.setRange(0, 100)
+        s.setPageStep(10)
+        text.setMinimumWidth(text.fontMetrics().horizontalAdvance('100%'))
+        text.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        s.valueChanged.connect(lambda v: text.setText(f'{v}%'))
+        s.valueChanged.connect(lambda v: self.run(setting, str(v)))
+        return s, text
+
+    # --- talking to `clicky`: one command at a time ---
+
+    def run(self, *args):
+        self.todo[args[0]] = args
+        self.next()
+
+    def refresh(self):
+        if not self.busy and not self.todo:
+            self.run('state')
+
+    def next(self):
+        if self.busy or not self.todo:
+            return
+        args = self.todo.pop(next(iter(self.todo)))
+        self.busy = True
+        p = QProcess(self)
+
+        def done(*_):
+            if not self.busy or p is not self.proc:
+                return
+            self.busy = False
+            out = bytes(p.readAllStandardOutput()).decode()
+            p.deleteLater()
+            if args[0] != 'state':
+                self.todo.setdefault('state', ('state',))
+            elif not self.todo and not (self.vol.isSliderDown() or self.reverb.isSliderDown()):
+                self.show_state(dict(l.partition(' ')[::2] for l in out.splitlines()))
+            self.next()
+
+        self.proc = p
+        p.finished.connect(done)
+        p.errorOccurred.connect(lambda e: e == QProcess.ProcessError.FailedToStart and done())
+        p.start(CLICKY, args)
+
+    def show_state(self, st):
+        on = st.get('active') == 'active'
+        sound, sounds = st.get('sound', ''), st.get('sounds', '').split()
+        if sounds != self.sounds:
+            self.sounds = sounds
+            sounds = sorted(sounds, key=lambda s: list(NAMES).index(s) if s in NAMES else 99)
+            self.sound.clear()
+            self.menu_sounds.clear()
+            for s in sounds:
+                self.sound.addItem(label(s), s)
+                a = QAction(label(s), self.group, checkable=True)
+                a.setData(s)
+                a.triggered.connect(lambda _, s=s: self.run('sound', s))
+                self.menu_sounds.addAction(a)
+        for a in self.group.actions():
+            a.setChecked(a.data() == sound)
+        if not self.sound.view().isVisible():
+            self.sound.setCurrentIndex(self.sound.findData(sound))
+        for s, key in (self.vol, 'vol'), (self.reverb, 'reverb'):
+            if st.get(key):
+                s.blockSignals(True)
+                s.setValue(int(st[key]))
+                s.blockSignals(False)
+        self.vol_text.setText(f'{self.vol.value()}%')
+        self.reverb_text.setText(f'{self.reverb.value()}%')
+        self.on.setChecked(on)
+        self.menu_on.setChecked(on)
+        self.login.setChecked(st.get('login') == 'enabled')
+        self.vol.setEnabled(on)
+        self.test.setEnabled(on)
+        self.tray.setIcon(QIcon.fromTheme('input-keyboard-symbolic' if on else 'audio-volume-muted-symbolic'))
+        self.tray.setToolTip(f'Clicky: {label(sound)}' if on else 'Clicky: off')
+
+    # --- window ---
+
+    def clicked(self, reason):
+        if reason == QSystemTrayIcon.ActivationReason.MiddleClick:
+            self.run('toggle')
+        elif reason == QSystemTrayIcon.ActivationReason.Trigger:
+            self.hide() if self.isVisible() and self.isActiveWindow() else self.open()
+
+    def open(self):
+        self.refresh()
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def keyPressEvent(self, e):
+        self.hide() if e.key() == Qt.Key.Key_Escape else super().keyPressEvent(e)
+
+
+def main():
+    app = QApplication(sys.argv)
+    app.setApplicationName('Clicky')
+    app.setDesktopFileName('clicky-tray')
+    app.setWindowIcon(QIcon.fromTheme('input-keyboard'))
+    app.setQuitOnLastWindowClosed(False)
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+
+    # Already running? Then just open its window.
+    name = os.environ.get('CLICKY_SOCKET', f'clicky-tray-{os.getuid()}')
+    s = QLocalSocket()
+    s.connectToServer(name)
+    if s.waitForConnected(300):
+        return 0
+    QLocalServer.removeServer(name)
+    server = QLocalServer()
+    server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+    server.listen(name)
+
+    w = Clicky()
+
+    def again():
+        server.nextPendingConnection().close()
+        w.open()
+
+    server.newConnection.connect(again)
+    if '--hidden' not in sys.argv:
+        w.open()
+    return app.exec()
+
+
+if __name__ == '__main__':
+    sys.exit(main())

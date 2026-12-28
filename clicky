@@ -1,0 +1,93 @@
+#!/bin/bash
+# clicky on|off|toggle|status|test|gui|vol [N|+N|-N]|sound [NAME|next]|reverb [N|+N|-N]
+s=clickysound.service
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/clickysound/config
+sounds=${XDG_DATA_HOME:-$HOME/.local/share}/clickysound
+usage() { echo "usage: clicky [on|off|toggle|status|test|gui|vol [0-100|+N|-N]|sound [NAME|next]|reverb [0-100|+N|-N]]" >&2; exit 2; }
+
+stream() { # "index volume%" of our audio stream
+    LC_ALL=C pactl list sink-inputs | awk '
+        /^Sink Input #/ { id = substr($3, 2) }
+        /^\tVolume:/    { match($0, /[0-9]+%/); v = substr($0, RSTART, RLENGTH - 1) }
+        /application.name = "clickysound"/ { print id, v; exit }'
+}
+
+level() { # N, +N or -N relative to $2 -> new, 0-100
+    [[ $1 =~ ^([+-]?)([0-9]{1,3})%?$ ]] || usage
+    new=$((10#${BASH_REMATCH[2]}))
+    case "${BASH_REMATCH[1]}" in +) new=$(($2 + new)) ;; -) new=$(($2 - new)) ;; esac
+    ((new < 0)) && new=0
+    ((new > 100)) && new=100
+    return 0
+}
+
+get() { # setting, default
+    local v
+    v=$(awk -v k="$1" '$1 == k { v = $2 } END { print v }' "$conf" 2>/dev/null)
+    echo "${v:-$2}"
+}
+
+put() { # setting, value; applied live
+    local rest
+    rest=$(grep -v "^$1 " "$conf" 2>/dev/null)
+    mkdir -p "${conf%/*}"
+    printf '%s\n' ${rest:+"$rest"} "$1 $2" >"$conf"
+    systemctl --user -q is-active $s && systemctl --user kill --kill-whom=main -s HUP $s
+    echo "$1: $2"
+}
+
+sound() {
+    local cur all i
+    cur=$(get sound blue)
+    all=($(cd "$sounds" && ls -d */ | tr -d /))
+    case "$1" in
+        "") for i in "${all[@]}"; do [ "$i" = "$cur" ] && echo "* $i" || echo "  $i"; done ;;
+        next)
+            for i in "${!all[@]}"; do [ "${all[i]}" = "$cur" ] && break; done
+            put sound "${all[(i + 1) % ${#all[@]}]}" ;;
+        *)
+            for i in "${all[@]}"; do [ "$i" = "$1" ] && { put sound "$1"; return; }; done
+            echo "no sound called '$1', pick one of: ${all[*]}" >&2
+            exit 1 ;;
+    esac
+}
+
+reverb() {
+    [ -n "$1" ] || { echo "reverb: $(get reverb 25)"; return; }
+    level "$1" "$(get reverb 25)"
+    put reverb "$new"
+}
+
+vol() {
+    read -r id cur < <(stream)
+    [ -n "$id" ] || { echo "clickysound isn't running, start it with: clicky on" >&2; exit 1; }
+    [ -n "$1" ] || { echo "volume: $cur%"; return; }
+    level "$1" "$cur"
+    pactl set-sink-input-volume "$id" "$new%" && echo "volume: $new%"
+}
+
+state() { # everything the tray app shows
+    local id cur
+    read -r id cur < <(stream)
+    echo "active $(systemctl --user is-active $s)"
+    echo "login $(systemctl --user is-enabled $s 2>/dev/null)"
+    echo "vol $cur"
+    echo "reverb $(get reverb 25)"
+    echo "sound $(get sound blue)"
+    echo "sounds" $(cd "$sounds" && ls -d */ | tr -d /)
+}
+
+case "${1:-toggle}" in
+    on)         systemctl --user enable --now $s ;;
+    off)        systemctl --user disable --now $s ;;
+    toggle)     if systemctl --user -q is-active $s; then systemctl --user stop $s; else systemctl --user start $s; fi ;;
+    status)     systemctl --user status $s ;;
+    test)       systemctl --user kill --kill-whom=main -s HUP $s ;; # one preview click
+    login)      case "$2" in on) systemctl --user enable $s ;; off) systemctl --user disable $s ;; *) usage ;; esac ;;
+    state)      state ;;
+    gui)        exec "$(dirname "$(readlink -f "$0")")/clicky-tray" ;;
+    vol|volume) vol "$2" ;;
+    sound)      sound "$2" ;;
+    reverb)     reverb "$2" ;;
+    *)          usage ;;
+esac

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Clicky
+Comment=Keyboard click sounds
+Exec=@BIN@/clicky-tray
+Icon=input-keyboard
+Categories=Utility;

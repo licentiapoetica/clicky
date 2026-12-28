@@ -1,0 +1,12 @@
+[Unit]
+Description=Cherry MX Blue click on every keypress
+After=pipewire.service wireplumber.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=%h/.local/bin/clickysound
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

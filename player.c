@@ -1,5 +1,5 @@
 // clickysound: plays a Cherry MX Blue click for every byte from clickysound-keys.
-// Settings: ~/.config/clickysound/config ("sound NAME", "reverb 0-100"), re-read on SIGHUP.
+// Settings: ~/.config/clickysound/config ("sound NAME", "reverb 0-100", "echo 0-100"), re-read on SIGHUP.
 // Sounds:   ~/.local/share/clickysound/NAME/{key,big}_{down,up}.s16
 // usage: clickysound [-]     "-" reads events from stdin instead (for testing)
 #include <math.h>
@@ -21,6 +21,7 @@
 #define IDLE_SECS 30
 #endif
 #define WET_MAX 0.5f // reverb gain at "reverb 100"
+#define ECHO_MAX 1.2f // echo gain at "echo 100"
 
 typedef int16_t click[FRAMES][2];
 enum { KEY_DOWN, KEY_UP, BIG_DOWN, BIG_UP, POOLS };
@@ -90,6 +91,36 @@ static void reverb(float *out, uint32_t n) {
     }
 }
 
+// Soft echo: repeats bounce left, right, left... Each pass through the loop loses
+// treble and is smeared by an allpass, so repeats melt away instead of clicking again.
+#define ECHO_LEN 5280 // 110 ms
+#define ECHO_FEEDBACK .45f
+static const int echo_ap_len[2] = {331, 419};
+static float echo_line[2][ECHO_LEN], echo_ap[2][512], echo_lp[2], echo_wet;
+static int echo_pos, echo_ap_pos[2];
+static _Atomic float echo_target;
+
+static void echo(float *out, uint32_t n) {
+    float target = atomic_load_explicit(&echo_target, memory_order_relaxed);
+    for (uint32_t i = 0; i < n; i++) {
+        float x = (out[2 * i] + out[2 * i + 1]) * .5f + 1e-18f, e[2];
+        for (int k = 0; k < 2; k++) {
+            echo_lp[k] += .35f * (echo_line[k][echo_pos] - echo_lp[k]);
+            float d = echo_ap[k][echo_ap_pos[k]], v = echo_lp[k] + .6f * d;
+            echo_ap[k][echo_ap_pos[k]] = v;
+            e[k] = d - .6f * v;
+            echo_ap_pos[k] = (echo_ap_pos[k] + 1) % echo_ap_len[k];
+        }
+        echo_line[0][echo_pos] = x + ECHO_FEEDBACK * e[1];
+        echo_line[1][echo_pos] = ECHO_FEEDBACK * e[0];
+        echo_pos = (echo_pos + 1) % ECHO_LEN;
+        echo_wet += (target - echo_wet) * .0007f;
+        // some of each repeat in the other ear too: hard panning is tiring on headphones
+        out[2 * i] += echo_wet * (e[0] + .4f * e[1]);
+        out[2 * i + 1] += echo_wet * (e[1] + .4f * e[0]);
+    }
+}
+
 static void process(void *data) {
     struct pw_buffer *b = pw_stream_dequeue_buffer(stream);
     if (!b) return;
@@ -120,6 +151,7 @@ static void process(void *data) {
         voice[v].pos = pos;
         if (pos >= FRAMES) voice[v].c = NULL;
     }
+    echo(out, n); // first, so the reverb softens the repeats too
     reverb(out, n);
     for (uint32_t i = 0; i < 2 * n; i++) out[i] = SPA_CLAMPF(out[i], -1.f, 1.f);
     d->chunk->offset = 0;
@@ -210,12 +242,13 @@ static struct pack *load_pack(const char *name) {
 
 static void load_config(void) {
     char file[4096], text[128], name[64] = "blue";
-    int amount = 25;
+    int amount = 25, echo_amount = 20;
     FILE *f = fopen(path(file, sizeof file, "XDG_CONFIG_HOME", ".config", "config"), "r");
     if (f) {
         while (fgets(text, sizeof text, f)) {
             sscanf(text, "sound %63[A-Za-z0-9_-]", name);
             sscanf(text, "reverb %d", &amount);
+            sscanf(text, "echo %d", &echo_amount);
         }
         fclose(f);
     }
@@ -223,6 +256,7 @@ static void load_config(void) {
     if (!p && !pack) p = load_pack("blue");
     if (p) pack = p;
     atomic_store(&wet_target, SPA_CLAMP(amount, 0, 100) / 100.f * WET_MAX);
+    atomic_store(&echo_target, SPA_CLAMP(echo_amount, 0, 100) / 100.f * ECHO_MAX);
 }
 
 static void on_reload(void *data, int sig) {

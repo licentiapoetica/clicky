@@ -1,9 +1,9 @@
 #!/bin/bash
-# clicky on|off|toggle|status|test|gui|vol [N|+N|-N]|sound [NAME|next]|reverb [N|+N|-N]
+# clicky on|off|toggle|status|test|gui|vol [N|+N|-N]|sound [NAME|next]|reverb [N|+N|-N]|echo [N|+N|-N]
 s=clickysound.service
 conf=${XDG_CONFIG_HOME:-$HOME/.config}/clickysound/config
 sounds=${XDG_DATA_HOME:-$HOME/.local/share}/clickysound
-usage() { echo "usage: clicky [on|off|toggle|status|test|gui|vol [0-100|+N|-N]|sound [NAME|next]|reverb [0-100|+N|-N]]" >&2; exit 2; }
+usage() { echo "usage: clicky [on|off|toggle|status|test|gui|vol [0-100|+N|-N]|sound [NAME|next]|reverb [0-100|+N|-N]|echo [0-100|+N|-N]]" >&2; exit 2; }
 
 stream() { # "index volume%" of our audio stream
     LC_ALL=C pactl list sink-inputs | awk '
@@ -52,10 +52,12 @@ sound() {
     esac
 }
 
-reverb() {
-    [ -n "$1" ] || { echo "reverb: $(get reverb 25)"; return; }
-    level "$1" "$(get reverb 25)"
-    put reverb "$new"
+effect() { # reverb or echo, default, new level
+    local cur
+    cur=$(get "$1" "$2")
+    [ -n "$3" ] || { echo "$1: $cur"; return; }
+    level "$3" "$cur"
+    put "$1" "$new"
 }
 
 vol() {
@@ -73,6 +75,7 @@ state() { # everything the tray app shows
     echo "login $(systemctl --user is-enabled $s 2>/dev/null)"
     echo "vol $cur"
     echo "reverb $(get reverb 25)"
+    echo "echo $(get echo 20)"
     echo "sound $(get sound blue)"
     echo "sounds" $(cd "$sounds" && ls -d */ | tr -d /)
 }
@@ -88,6 +91,7 @@ case "${1:-toggle}" in
     gui)        exec "$(dirname "$(readlink -f "$0")")/clicky-tray" ;;
     vol|volume) vol "$2" ;;
     sound)      sound "$2" ;;
-    reverb)     reverb "$2" ;;
+    reverb)     effect reverb 25 "$2" ;;
+    echo)       effect echo 20 "$2" ;;
     *)          usage ;;
 esac

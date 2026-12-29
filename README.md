@@ -10,7 +10,7 @@ Plays mechanical keyboard sounds on every keypress, on Linux with PipeWire. Work
   - Linear: Cherry Red and Black, NK Cream, Gateron Ink, Alpaca, Turquoise, Everglide
   - Damped, typewriter, bubble, wood block, retro game, kalimba
 - Separate press and release clicks, with little added delay (128-sample audio buffer)
-- Adjustable small-room reverb
+- Adjustable small-room reverb and soft echo
 - Tray icon with a settings window, plus a command line tool
 
 ## Install
@@ -32,6 +32,7 @@ clicky on | off          # same, and remember it for the next login
 clicky sound [NAME|next] # list or change sounds
 clicky vol [0-100|+N|-N]
 clicky reverb [0-100|+N|-N]
+clicky echo [0-100|+N|-N]
 ```
 
 ## Privacy

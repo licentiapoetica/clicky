@@ -5,7 +5,7 @@ import signal
 import sys
 
 from PyQt6.QtCore import QProcess, Qt, QTimer
-from PyQt6.QtGui import QAction, QActionGroup, QIcon
+from PyQt6.QtGui import QAction, QActionGroup, QColor, QIcon, QPalette
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QGridLayout, QLabel, QMenu,
                              QPushButton, QSlider, QSystemTrayIcon, QWidget)
@@ -197,8 +197,31 @@ class Clicky(QWidget):
         self.hide() if e.key() == Qt.Key.Key_Escape else super().keyPressEvent(e)
 
 
+def go_dark(app):
+    """Always black and grey, whatever the desktop theme is."""
+    scheme = '/usr/share/color-schemes/BreezeDark.colors'
+    if os.path.exists(scheme):  # KDE: dark title bar and widget details
+        app.setProperty('KDE_COLOR_SCHEME_PATH', scheme)
+    app.styleHints().setColorScheme(Qt.ColorScheme.Dark)
+    role, p = QPalette.ColorRole, QPalette(QColor('#2c2c2e'), QColor('#222224'))
+    for color, roles in {
+        '#f4f4f5': (role.WindowText, role.Text, role.ButtonText, role.ToolTipText, role.BrightText),
+        '#1a1a1c': (role.Base,),
+        '#2c2c2e': (role.AlternateBase, role.ToolTipBase),
+        '#8e8e93': (role.PlaceholderText,),
+        '#aaaaae': (role.Highlight, role.Accent, role.Link),
+        '#111112': (role.HighlightedText,),
+    }.items():
+        for x in roles:
+            p.setColor(x, QColor(color))
+    for x in role.WindowText, role.Text, role.ButtonText:
+        p.setColor(QPalette.ColorGroup.Disabled, x, QColor('#77777c'))
+    app.setPalette(p)
+
+
 def main():
     app = QApplication(sys.argv)
+    go_dark(app)
     app.setApplicationName('Clicky')
     app.setDesktopFileName('clicky-tray')
     app.setWindowIcon(QIcon.fromTheme('input-keyboard'))

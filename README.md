@@ -1,6 +1,6 @@
 # clicky
 
-![Clicky: keycaps spelling "clicky" with one key pressed, the waveform of its click, and the settings window with sound, volume and reverb controls](docs/hero.png)
+![Clicky: keycaps spelling "clicky" with one key pressed, the waveform of its click, and the settings window with sound, volume, reverb and echo controls](docs/hero.png)
 
 Plays mechanical keyboard sounds on every keypress, on Linux with PipeWire. Works on Wayland and X11.
 

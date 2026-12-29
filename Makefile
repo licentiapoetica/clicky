@@ -25,6 +25,8 @@ install-user: clickysound
 	systemctl --user daemon-reload
 	systemctl --user enable clickysound.service
 	systemctl --user restart clickysound.service
+	# first install: set the default volume, reverb and echo
+	[ -e "$${XDG_CONFIG_HOME:-$(HOME)/.config}/clickysound/config" ] || $(HOME)/.local/bin/clicky defaults
 
 uninstall:
 	-systemctl --user disable --now clickysound.service

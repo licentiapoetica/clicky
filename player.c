@@ -242,7 +242,7 @@ static struct pack *load_pack(const char *name) {
 
 static void load_config(void) {
     char file[4096], text[128], name[64] = "blue";
-    int amount = 25, echo_amount = 20;
+    int amount = 10, echo_amount = 1; // same defaults as in clicky
     FILE *f = fopen(path(file, sizeof file, "XDG_CONFIG_HOME", ".config", "config"), "r");
     if (f) {
         while (fgets(text, sizeof text, f)) {

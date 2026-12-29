@@ -1,9 +1,10 @@
 #!/bin/bash
-# clicky on|off|toggle|status|test|gui|vol [N|+N|-N]|sound [NAME|next]|reverb [N|+N|-N]|echo [N|+N|-N]
+# clicky on|off|toggle|status|test|gui|vol [N|+N|-N]|sound [NAME|next]|reverb [N|+N|-N]|echo [N|+N|-N]|defaults
 s=clickysound.service
 conf=${XDG_CONFIG_HOME:-$HOME/.config}/clickysound/config
+REVERB=10 ECHO=1 VOL=35 # defaults; player.c has the first two as well
 sounds=${XDG_DATA_HOME:-$HOME/.local/share}/clickysound
-usage() { echo "usage: clicky [on|off|toggle|status|test|gui|vol [0-100|+N|-N]|sound [NAME|next]|reverb [0-100|+N|-N]|echo [0-100|+N|-N]]" >&2; exit 2; }
+usage() { echo "usage: clicky [on|off|toggle|status|test|gui|vol [0-100|+N|-N]|sound [NAME|next]|reverb [0-100|+N|-N]|echo [0-100|+N|-N]|defaults]" >&2; exit 2; }
 
 stream() { # "index volume%" of our audio stream
     LC_ALL=C pactl list sink-inputs | awk '
@@ -68,14 +69,25 @@ vol() {
     pactl set-sink-input-volume "$id" "$new%" && echo "volume: $new%"
 }
 
+defaults() {
+    local i
+    for i in {1..10}; do # just started? wait for the audio stream
+        [ -n "$(stream)" ] && break
+        sleep .5
+    done
+    vol $VOL
+    put reverb $REVERB
+    put echo $ECHO
+}
+
 state() { # everything the tray app shows
     local id cur
     read -r id cur < <(stream)
     echo "active $(systemctl --user is-active $s)"
     echo "login $(systemctl --user is-enabled $s 2>/dev/null)"
     echo "vol $cur"
-    echo "reverb $(get reverb 25)"
-    echo "echo $(get echo 20)"
+    echo "reverb $(get reverb $REVERB)"
+    echo "echo $(get echo $ECHO)"
     echo "sound $(get sound blue)"
     echo "sounds" $(cd "$sounds" && ls -d */ | tr -d /)
 }
@@ -91,7 +103,8 @@ case "${1:-toggle}" in
     gui)        exec "$(dirname "$(readlink -f "$0")")/clicky-tray" ;;
     vol|volume) vol "$2" ;;
     sound)      sound "$2" ;;
-    reverb)     effect reverb 25 "$2" ;;
-    echo)       effect echo 20 "$2" ;;
+    reverb)     effect reverb $REVERB "$2" ;;
+    echo)       effect echo $ECHO "$2" ;;
+    defaults)   defaults ;; # sound stays
     *)          usage ;;
 esac

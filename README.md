@@ -33,6 +33,7 @@ clicky sound [NAME|next] # list or change sounds
 clicky vol [0-100|+N|-N]
 clicky reverb [0-100|+N|-N]
 clicky echo [0-100|+N|-N]
+clicky defaults          # volume 35, reverb 10, echo 1
 ```
 
 ## Privacy

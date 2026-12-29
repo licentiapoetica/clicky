@@ -11,7 +11,7 @@ Plays mechanical keyboard sounds on every keypress, on Linux with PipeWire. Work
   - Damped, typewriter, bubble, wood block, retro game, kalimba
 - Separate press and release clicks, with little added delay (128-sample audio buffer)
 - Adjustable small-room reverb and soft echo
-- Tray icon with a settings window, plus a command line tool
+- Tray icon with a settings window and a box to try your typing in, plus a command line tool
 
 ## Install
 
@@ -35,6 +35,8 @@ clicky reverb [0-100|+N|-N]
 clicky echo [0-100|+N|-N]
 clicky defaults          # volume 35, reverb 10, echo 1
 ```
+
+Right-click the tray icon to choose whether the clicks start when you log in.
 
 ## Effects
 

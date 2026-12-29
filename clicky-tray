@@ -7,8 +7,8 @@ import sys
 from PyQt6.QtCore import QProcess, Qt, QTimer
 from PyQt6.QtGui import QAction, QActionGroup, QColor, QIcon, QPalette
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
-from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QGridLayout, QLabel, QMenu,
-                             QPushButton, QSlider, QSystemTrayIcon, QWidget)
+from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout,
+                             QLabel, QLineEdit, QMenu, QPushButton, QSlider, QSystemTrayIcon, QWidget)
 
 CLICKY = os.environ.get('CLICKY') or os.path.join(os.path.dirname(os.path.realpath(__file__)), 'clicky')
 GROUPS = (
@@ -50,11 +50,16 @@ class Clicky(QWidget):
         for s, value in (self.reverb, self.reverb_text), (self.echo, self.echo_text):
             s.setTracking(False)
             s.sliderMoved.connect(lambda v, value=value: value.setText(f'{v}%'))
-        self.login = QCheckBox('Start when I log in')
+        self.typing = QLineEdit()  # clicks come from the keyboard helper, like in any window
+        self.typing.setAccessibleName('Typing test')
+        self.typing.setStyleSheet(  # the desktop style would draw a coloured focus ring
+            'QLineEdit { background: #1a1a1c; border: 1px solid #48484d; border-radius: 5px; padding: 6px 8px }'
+            'QLineEdit:focus { border-color: #8e8e93 }')
         self.test = QPushButton('Test click')
         g = QGridLayout(self)
-        g.setContentsMargins(16, 16, 16, 16)
-        g.setVerticalSpacing(12)
+        g.setContentsMargins(20, 18, 20, 20)
+        g.setVerticalSpacing(14)
+        g.setHorizontalSpacing(12)
         g.addWidget(self.on, 0, 0, 1, 3)
         for row, (text, w, value) in enumerate((('Sound', self.sound, None),
                                                 ('Volume', self.vol, self.vol_text),
@@ -66,14 +71,20 @@ class Clicky(QWidget):
             g.addWidget(w, row, 1, 1, 1 if value else 2)
             if value:
                 g.addWidget(value, row, 2)
-        g.addWidget(self.login, 5, 0, 1, 2)
-        g.addWidget(self.test, 5, 2)
-        g.setColumnMinimumWidth(1, 220)
+        line = QFrame()
+        line.setFixedHeight(1)
+        line.setStyleSheet('background: #3a3a3d')
+        g.addWidget(line, 5, 0, 1, 3)
+        try_it = QHBoxLayout()
+        try_it.setSpacing(12)
+        try_it.addWidget(self.typing, 1)
+        try_it.addWidget(self.test)
+        g.addLayout(try_it, 6, 0, 1, 3)
+        g.setColumnMinimumWidth(1, 240)
         g.setColumnStretch(1, 1)
-        g.setRowStretch(6, 1)
+        g.setRowStretch(7, 1)
 
         self.on.clicked.connect(lambda: self.run('toggle'))
-        self.login.clicked.connect(lambda v: self.run('login', 'on' if v else 'off'))
         self.sound.activated.connect(lambda i: self.run('sound', self.sound.itemData(i)))
         self.vol.sliderReleased.connect(lambda: self.run('test'))
         self.test.clicked.connect(lambda: self.run('test'))
@@ -84,6 +95,9 @@ class Clicky(QWidget):
         self.menu_on.triggered.connect(lambda: self.run('toggle'))
         self.menu_sounds = menu.addMenu('Sound')
         self.group = QActionGroup(self)
+        self.login = menu.addAction('Start when I log in')
+        self.login.setCheckable(True)
+        self.login.triggered.connect(lambda v: self.run('login', 'on' if v else 'off'))
         menu.addAction('Settings…').triggered.connect(self.open)
         menu.addSeparator()
         menu.addAction('Quit tray icon').triggered.connect(QApplication.quit)
@@ -180,6 +194,7 @@ class Clicky(QWidget):
         self.login.setChecked(st.get('login') == 'enabled')
         self.vol.setEnabled(on)
         self.test.setEnabled(on)
+        self.typing.setPlaceholderText('Type here to try it' if on else 'Turn clicks on to try typing')
         self.tray.setIcon(QIcon.fromTheme('input-keyboard-symbolic' if on else 'audio-volume-muted-symbolic'))
         self.tray.setToolTip(f'Clicky: {label(sound)}' if on else 'Clicky: off')
 
@@ -196,6 +211,11 @@ class Clicky(QWidget):
         self.show()
         self.raise_()
         self.activateWindow()
+        self.typing.setFocus()
+
+    def hideEvent(self, e):
+        self.typing.clear()
+        super().hideEvent(e)
 
     def keyPressEvent(self, e):
         self.hide() if e.key() == Qt.Key.Key_Escape else super().keyPressEvent(e)

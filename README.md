@@ -36,6 +36,13 @@ clicky echo [0-100|+N|-N]
 clicky defaults          # volume 35, reverb 10, echo 1
 ```
 
+## Effects
+
+- **Reverb** adds the sound of a small room.
+- **Echo** adds soft repeats that alternate left and right and fade out.
+
+Set either to 0 to turn it off. Defaults: volume 35%, reverb 10%, echo 1%. `clicky defaults` brings them back and keeps your chosen sound.
+
 ## Privacy
 
 Reading the keyboard needs special permission. Only a small helper, `clickysound-keys` ([keys.c](keys.c)), gets it (setgid `input`), so you don't have to add yourself to the `input` group. It reports only "normal or big key, down or up", never which key. Nothing is stored or sent anywhere.

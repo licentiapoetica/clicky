@@ -6,6 +6,12 @@ REVERB=10 ECHO=1 VOL=35 # defaults; player.c has the first two as well
 sounds=${XDG_DATA_HOME:-$HOME/.local/share}/clickysound
 usage() { echo "usage: clicky [on|off|toggle|status|test|gui|vol [0-100|+N|-N]|sound [NAME|next]|reverb [0-100|+N|-N]|echo [0-100|+N|-N]|defaults]" >&2; exit 2; }
 
+# The player may also have been started by hand, outside the service: cover every copy.
+running() { pgrep -u $UID -x clickysound >/dev/null; }
+sig() { pkill "-$1" -u $UID -x clickysound; }
+start() { systemctl --user -q is-active $s || sig TERM; systemctl --user "$@" $s; }
+stop() { systemctl --user "$@" $s; sig TERM; return 0; }
+
 stream() { # "index volume%" of our audio stream
     LC_ALL=C pactl list sink-inputs | awk '
         /^Sink Input #/ { id = substr($3, 2) }
@@ -33,7 +39,7 @@ put() { # setting, value; applied live
     rest=$(grep -v "^$1 " "$conf" 2>/dev/null)
     mkdir -p "${conf%/*}"
     printf '%s\n' ${rest:+"$rest"} "$1 $2" >"$conf"
-    systemctl --user -q is-active $s && systemctl --user kill --kill-whom=main -s HUP $s
+    sig HUP
     echo "$1: $2"
 }
 
@@ -83,7 +89,7 @@ defaults() {
 state() { # everything the tray app shows
     local id cur
     read -r id cur < <(stream)
-    echo "active $(systemctl --user is-active $s)"
+    echo "active $(running && echo active || echo inactive)"
     echo "login $(systemctl --user is-enabled $s 2>/dev/null)"
     echo "vol $cur"
     echo "reverb $(get reverb $REVERB)"
@@ -93,11 +99,11 @@ state() { # everything the tray app shows
 }
 
 case "${1:-toggle}" in
-    on)         systemctl --user enable --now $s ;;
-    off)        systemctl --user disable --now $s ;;
-    toggle)     if systemctl --user -q is-active $s; then systemctl --user stop $s; else systemctl --user start $s; fi ;;
+    on)         start enable --now ;;
+    off)        stop disable --now ;;
+    toggle)     if running; then stop stop; else start start; fi ;;
     status)     systemctl --user status $s ;;
-    test)       systemctl --user kill --kill-whom=main -s HUP $s ;; # one preview click
+    test)       sig HUP ;; # one preview click
     login)      case "$2" in on) systemctl --user enable $s ;; off) systemctl --user disable $s ;; *) usage ;; esac ;;
     state)      state ;;
     gui)        exec "$(dirname "$(readlink -f "$0")")/clicky-tray" ;;

@@ -4,8 +4,8 @@ import os
 import signal
 import sys
 
-from PyQt6.QtCore import QProcess, Qt, QTimer
-from PyQt6.QtGui import QAction, QActionGroup, QColor, QIcon, QPalette
+from PyQt6.QtCore import QLineF, QProcess, Qt, QTimer
+from PyQt6.QtGui import QAction, QActionGroup, QColor, QIcon, QPainter, QPalette, QPen, QPixmap
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout,
                              QLabel, QLineEdit, QMenu, QPushButton, QSlider, QSystemTrayIcon, QWidget)
@@ -30,6 +30,36 @@ NAMES = {k: v for g in GROUPS for k, v in g.items()}
 
 def label(sound):
     return NAMES.get(sound, sound)
+
+
+def off_icon():
+    """The theme's keyboard, dimmed and crossed out."""
+    keyboard, icon = QIcon.fromTheme('input-keyboard-symbolic'), QIcon()
+    for size in 16, 22, 24, 32, 44, 48, 64, 96:
+        src = keyboard.pixmap(size, size)
+        src.setDevicePixelRatio(1)
+        img = src.toImage()
+        # the slash gets the keyboard's own colour: its most solid pixel
+        ink = max((img.pixelColor(x, y) for x in range(img.width()) for y in range(img.height())),
+                  key=QColor.alpha, default=QColor('white'))
+        ink.setAlpha(255)
+        pm = QPixmap(size, size)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        p.setOpacity(.55)
+        p.drawPixmap(pm.rect(), src)
+        p.setOpacity(1)
+        slash, w = QLineF(size * .14, size * .14, size * .86, size * .86), max(1.5, size * .08)
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)  # a gap around the slash
+        p.setPen(QPen(ink, w * 2.6, cap=Qt.PenCapStyle.RoundCap))
+        p.drawLine(slash)
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+        p.setPen(QPen(ink, w, cap=Qt.PenCapStyle.RoundCap))
+        p.drawLine(slash)
+        p.end()
+        icon.addPixmap(pm)
+    return icon
 
 
 class Clicky(QWidget):
@@ -102,6 +132,7 @@ class Clicky(QWidget):
         menu.addSeparator()
         menu.addAction('Quit tray icon').triggered.connect(QApplication.quit)
 
+        self.icon_on, self.icon_off = QIcon.fromTheme('input-keyboard-symbolic'), off_icon()
         self.tray = QSystemTrayIcon(self)
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(self.clicked)
@@ -195,7 +226,7 @@ class Clicky(QWidget):
         self.vol.setEnabled(on)
         self.test.setEnabled(on)
         self.typing.setPlaceholderText('Type here to try it' if on else 'Turn clicks on to try typing')
-        self.tray.setIcon(QIcon.fromTheme('input-keyboard-symbolic' if on else 'audio-volume-muted-symbolic'))
+        self.tray.setIcon(self.icon_on if on else self.icon_off)
         self.tray.setToolTip(f'Clicky: {label(sound)}' if on else 'Clicky: off')
 
     # --- window ---
